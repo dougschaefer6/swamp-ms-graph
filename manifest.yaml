@@ -37,3 +37,7 @@ models:
   - ms-graph/presence.ts
   - ms-graph/sharepoint.ts
   - ms-graph/intune.ts
+
+# Resolve models, workflows and skills relative to this manifest (repo-root layout).
+paths:
+  base: manifest
