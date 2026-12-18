@@ -21,8 +21,8 @@ All nine types share `_client.ts`'s app-only client: client-credentials token
 acquisition with an in-memory token cache keyed by tenant and client ID (two
 tenants in one run never share a token), a low-level `graphRequest`, a
 `graphList` paging helper that auto-follows `@odata.nextLink`, and a
-`graphBytes` downloader for file content. Plain `fetch` only — no native-addon
-npm deps.
+`graphBytes` downloader for file content. It uses plain `fetch` only, with no
+native-addon npm deps.
 
 Idempotent requests (GET, HEAD, PUT, DELETE) are retried up to three times on
 HTTP 429 and 5xx, honouring `Retry-After` and otherwise backing off
@@ -98,14 +98,14 @@ name, and `downloadDriveItem` persists a file's bytes as a file artifact.
 
 **Search behaviour depends on which permission you grant.** Graph's
 `/drive/root/search(q=)` searches document _content_ as well as names, but it
-does not support `Sites.Selected` — under that permission it fails with HTTP 500
+does not support `Sites.Selected`, and under that permission it fails with HTTP 500
 "General exception while processing" rather than a permission error. So
 `searchDriveItems` defaults to `strategy: auto`: it tries Graph search and, on
 failure, falls back to a bounded folder walk that matches names only, logging
 the fallback. Set `strategy: graph` to fail loudly instead, or `walk` to skip
 Graph search entirely.
 
-The walk issues one request per folder and is slow on deep libraries — a
+The walk issues one request per folder and is slow on deep libraries: a
 site-wide walk exceeded two minutes on a real library during testing. Pass
 `scopePath` to bound it.
 
@@ -121,8 +121,8 @@ and neither works alone: consenting the app role conveys access to no site at
 all, and a per-site permission entry without the consented role is never
 consulted. In between you get 403 while the portal shows the permission as
 granted. The payoff is that the app reaches exactly the libraries an admin has
-named. Note that a Global Administrator cannot necessarily perform the per-site
-half — that call runs against the _user's_ SharePoint rights, not their
+named. A Global Administrator cannot necessarily perform the per-site half,
+because that call runs against the _user's_ SharePoint rights, not their
 directory role.
 
 This model previously read the delegated token of the active `az login` session.
@@ -151,8 +151,8 @@ which devices would be hit and dispatch nothing until you pass `confirm=true`. A
 per-device failure is recorded and the batch continues, so one unreachable
 device does not strand the rest. Be aware that Multi Admin Approval now
 intercepts application-authenticated writes against protected resources, so a
-confirmed action can still return 403 pending an approver — that is the tenant
-policy working, not a credential problem.
+confirmed action can still return 403 pending an approver, which is the tenant
+policy working rather than a credential problem.
 
 **Bulk reporting goes through export jobs, not device walks.** `exportReport`
 submits to `/deviceManagement/reports/exportJobs`, polls to completion, and
@@ -179,7 +179,7 @@ and it belongs behind its own decision.
 
 App-only client-credentials flow against Microsoft Graph v1.0. Credentials come
 from a vault (named `graph` in these examples) and are passed in as the model's
-globalArguments — extensions have no vault API in model context, so the model
+globalArguments. Extensions have no vault API in model context, so the model
 instance definition (or the workflow) supplies them via CEL:
 
 ```
@@ -226,7 +226,7 @@ though the vault keys they read are snake_case.
 
 Each model requires its Graph **application** permission (from the table at the
 top) admin-consented on your app registration. Models whose permission is not
-granted return HTTP 403 — grant only what you use:
+granted return HTTP 403, so grant only what you use:
 
 | Grant to enable                                           | Model(s)                                                                  |
 | --------------------------------------------------------- | ------------------------------------------------------------------------- |
@@ -255,7 +255,8 @@ Exchange Online `ApplicationAccessPolicy` before production use.
 `Sites.Selected` is the one entry in this table that is not sufficient on its
 own: consenting it grants access to nothing until an admin also adds the app to
 a specific site's permissions. Calls return 403 in between, with the portal
-showing the permission as granted — a confusing state worth recognising.
+showing the permission as granted, which is a confusing state to recognise
+when you see it.
 
 Intune's privileged scope is worth granting deliberately rather than by default:
 without it the read methods and the sync/locate/reboot actions all still work,
@@ -264,20 +265,25 @@ device destruction should not ride the same credential as fleet inventory.
 
 ## Migration: ms-graph-calendar and azure-ad-user
 
-- **`ms-graph-calendar` (standalone)** is superseded by the `ms-graph-calendar`
-  type in this extension. The calendar logic is ported verbatim; method names
-  are `listEvents` / `getEvent` / `getCurrentMeeting` / `getNextMeeting`. (The
-  old standalone `getCalendarView` is now `listEvents`; `getCurrentMeeting` /
-  `getNextMeeting` are unchanged.)
-- **`azure-ad-user`** (the `ad_user.ts` type inside `@dougschaefer/azure`) is a
-  CLI-backed model requiring an interactive `az login`. Its read path is
-  absorbed by `ms-graph-users` (`get` / `list` / `memberOf`), which uses
-  app-only Graph REST and runs unattended in workflows.
+Two older models overlap with this extension, and they are handled differently:
+one is fully replaced, while the other keeps the write path this extension does
+not cover.
 
-  **`azure-ad-user` is retained, not retired.** Its `provision` write/create
-  path (which mints a single-use temp password) was **not** ported, so keep
-  using `azure-ad-user` for account provisioning. Migrate read consumers to
-  `ms-graph-users` over time.
+**`ms-graph-calendar` (standalone)** is superseded by the `ms-graph-calendar`
+type in this extension. The calendar logic is ported verbatim, and the method
+names are `listEvents` / `getEvent` / `getCurrentMeeting` / `getNextMeeting`.
+The old standalone `getCalendarView` is now `listEvents`, while
+`getCurrentMeeting` / `getNextMeeting` are unchanged.
+
+**`azure-ad-user`** (the `ad_user.ts` type inside `@dougschaefer/azure`) is a
+CLI-backed model requiring an interactive `az login`. Its read path is absorbed
+by `ms-graph-users` (`get` / `list` / `memberOf`), which uses app-only Graph
+REST and runs unattended in workflows.
+
+**`azure-ad-user` is retained, not retired.** Its `provision` write/create path
+(which mints a single-use temp password) was **not** ported, so keep using
+`azure-ad-user` for account provisioning and migrate read consumers to
+`ms-graph-users` over time.
 
 ## Meeting-room agent pattern
 
